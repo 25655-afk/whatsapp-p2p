@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp P2P — Дзвінки та чат за номером</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    body {
+      background: #0b141a;
+      color: #e9edef;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* Екран вибору власного номера */
+    .login-screen {
+      background: #202c33;
+      border: 1px solid #2a3942;
+      border-radius: 16px;
+      padding: 28px 24px;
+      width: 92%;
+      max-width: 400px;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+    }
+    .login-screen h2 {
+      color: #00a884;
+      margin-bottom: 8px;
+      font-size: 22px;
+    }
+    .login-screen p {
+      color: #8696a0;
+      font-size: 13px;
+      margin-bottom: 18px;
+      line-height: 1.4;
+    }
+    .login-input {
+      width: 100%;
+      background: #111b21;
+      border: 1px solid #374248;
+      color: #e9edef;
+      padding: 13px 14px;
+      border-radius: 10px;
+      font-size: 16px;
+      text-align: center;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    .login-input:focus {
+      border-color: #00a884;
+    }
+    .primary-btn {
+      width: 100%;
+      background: #00a884;
+      color: #111b21;
+      border: none;
+      padding: 13px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary-btn:hover {
+      background: #06cf9c;
+    }
+    .login-error {
+      color: #f15c6d;
+      font-size: 12px;
+      margin-top: 10px;
+      min-height: 16px;
+    }
+
+    /* Основний інтерфейс месенджера */
+    .app-container {
+      display: none;
+      width: 100%;
+      max-width: 1080px;
+      height: 100vh;
+      max-height: 820px;
+      background: #111b21;
+      border: 1px solid #222d34;
+      overflow: hidden;
+      position: relative;
+    }
+    .app-container.active {
+      display: flex;
+    }
+
+    /* Ліва колонка */
+    .sidebar {
+      width: 340px;
+      background: #111b21;
+      border-right: 1px solid #222d34;
+      display: flex;
+      flex-direction: column;
+    }
+    .sidebar-header {
+      background: #202c33;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .my-info {
+      display: flex;
+      flex-direction: column;
+    }
+    .my-number-badge {
+      font-weight: 700;
+      font-size: 15px;
+      color: #00a884;
+    }
+    .online-status {
+      font-size: 11px;
+      color: #8696a0;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #00a884;
+    }
+    .connect-box {
+      padding: 12px 14px;
+      background: #182229;
+      border-bottom: 1px solid #222d34;
+    }
+    .connect-box label {
+      display: block;
+      font-size: 12px;
+      color: #aebac1;
+      margin-bottom: 6px;
+    }
+    .connect-row {
+      display: flex;
+      gap: 6px;
+    }
+    .connect-input {
+      flex: 1;
+      background: #2a3942;
+      border: 1px solid #374248;
+      color: #e9edef;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+    }
+    .connect-btn {
+      background: #00a884;
+      color: #111b21;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+    }
+    .chat-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      cursor: pointer;
+      border-bottom: 1px solid #182229;
+    }
+    .chat-item.active {
+      background: #2a3942;
+    }
+    .avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #00a884;
+      color: #111b21;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .chat-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .chat-name {
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .chat-preview {
+      font-size: 12px;
+      color: #8696a0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    /* Права область чату */
+    .chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #0b141a;
+    }
+    .chat-header {
+      background: #202c33;
+      padding: 10px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #222d34;
+    }
+    .chat-header-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .chat-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .icon-btn {
+      background: #2a3942;
+      color: #e9edef;
+      border: none;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-btn:hover {
+      background: #00a884;
+      color: #111b21;
+    }
+    .messages {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background-image: radial-gradient(#1f2c33 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .msg {
+      max-width: 72%;
+      padding: 9px 13px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.4;
+      word-wrap: break-word;
+    }
+    .msg.in {
+      background: #202c33;
+      align-self: flex-start;
+      border-top-left-radius: 2px;
+    }
+    .msg.out {
+      background: #005c4b;
+      align-self: flex-end;
+      border-top-right-radius: 2px;
+    }
+    .msg.sys {
+      background: rgba(32, 44, 51, 0.9);
+      color: #ffd279;
+      align-self: center;
+      font-size: 12px;
+      text-align: center;
+    }
+    .msg-time {
+      font-size: 10px;
+      color: rgba(233, 237, 239, 0.6);
+      text-align: right;
+      margin-top: 4px;
+    }
+    .chat-input-bar {
+      background: #202c33;
+      padding: 10px 16px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .chat-input-bar input {
+      flex: 1;
+      background: #2a3942;
+      border: none;
+      padding: 12px 16px;
+      border-radius: 24px;
+      color: #e9edef;
+      font-size: 14px;
+      outline: none;
+    }
+    .send-btn {
+      background: #00a884;
+      color: #111b21;
+      border: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    /* Оверлей відео/аудіо дзвінка */
+    .call-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 20, 26, 0.97);
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px;
+    }
+    .call-overlay.active {
+      display: flex;
+    }
+    .call-top {
+      text-align: center;
+    }
+    .call-title {
+      font-size: 20px;
+      font-weight: bold;
+    }
+    .call-status {
+      font-size: 13px;
+      color: #00a884;
+      margin-top: 4px;
+    }
+    .video-grid {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin: 16px 0;
+      position: relative;
+    }
+    .video-box {
+      background: #182229;
+      border: 1px solid #2a3942;
+      border-radius: 16px;
+      overflow: hidden;
+      position: relative;
+    }
+    .remote-box {
+      width: 100%;
+      max-width: 720px;
+      height: 100%;
+      max-height: 460px;
+    }
+    .local-box {
+      width: 170px;
+      height: 125px;
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      border: 2px solid #00a884;
+      z-index: 10;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #0b141a;
+    }
+    .video-label {
+      position: absolute;
+      bottom: 8px;
+      left: 10px;
+      background: rgba(0, 0, 0, 0.65);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+    .call-controls {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+    }
+    .ctrl-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      border: none;
+      font-size: 22px;
+      cursor: pointer;
+      background: #2a3942;
+      color: #fff;
+    }
+    .ctrl-btn.off {
+      background: #54656f;
+      opacity: 0.65;
+    }
+    .ctrl-btn.hangup {
+      background: #ea0038;
+    }
+
+    /* Вхідний дзвінок */
+    .incoming-banner {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #202c33;
+      border: 2px solid #00a884;
+      border-radius: 14px;
+      padding: 14px 20px;
+      z-index: 70;
+      display: none;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+    }
+    .incoming-banner.active {
+      display: flex;
+    }
+    .ans-btn {
+      background: #00a884;
+      color: #111b21;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .rej-btn {
+      background: #ea0038;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    @media (max-width: 720px) {
+      .app-container.active {
+        flex-direction: column;
+      }
+      .sidebar {
+        width: 100%;
+        height: auto;
+        border-right: none;
+      }
+      .chat-list {
+        max-height: 110px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. Вхід: просто вписуєш будь-який свій номер -->
+  <div class="login-screen" id="login-screen">
+    <h2>💬 WhatsApp P2P</h2>
+    <p>Придумай і впиши будь-який свій номер (наприклад: <strong>777</strong> або <strong>2026</strong>). Поки ти в мережі — друг може за цим номером дзвонити тобі та писати!</p>
+    <input type="text" id="my-number-input" class="login-input" placeholder="Впиши свій номер (напр. 777)" onkeydown="if(event.key==='Enter') goOnline()">
+    <button class="primary-btn" onclick="goOnline()">Увійти в мережу</button>
+    <div class="login-error" id="login-error"></div>
+  </div>
+
+  <!-- 2. Головне вікно чату та дзвінків -->
+  <div class="app-container" id="app-container">
+    <!-- Сповіщення про вхідний дзвінок -->
+    <div class="incoming-banner" id="incoming-banner">
+      <div>
+        <div style="font-weight:bold; color:#00a884;">📞 Вхідний P2P дзвінок!</div>
+        <div style="font-size:12px;" id="incoming-from">Від номера: ...</div>
+      </div>
+      <button class="ans-btn" onclick="acceptIncomingCall()">Відповісти</button>
+      <button class="rej-btn" onclick="rejectIncomingCall()">Відхилити</button>
+    </div>
+
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <div class="my-info">
+          <span class="my-number-badge" id="display-my-number">Мій номер: ---</span>
+          <span class="online-status"><span class="dot"></span> Ви в мережі (P2P онлайн)</span>
+        </div>
+        <button class="connect-btn" style="background:#2a3942; color:#e9edef;" onclick="copyMyNumber()">Копіювати</button>
+      </div>
+
+      <div class="connect-box">
+        <label for="friend-number-input">Введи номер друга, щоб написати або подзвонити:</label>
+        <div class="connect-row">
+          <input type="text" id="friend-number-input" class="connect-input" placeholder="Номер друга (напр. 888)" onkeydown="if(event.key==='Enter') connectToFriend()">
+          <button class="connect-btn" onclick="connectToFriend()">Чат</button>
+        </div>
+      </div>
+
+      <div class="chat-list" id="chat-list">
+        <div class="chat-item active" id="empty-hint">
+          <div class="avatar">?</div>
+          <div class="chat-meta">
+            <div class="chat-name">Очікування співрозмовника</div>
+            <div class="chat-preview">Введи номер друга зверху або дай свій</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="chat-area">
+      <div class="chat-header">
+        <div class="chat-header-info">
+          <div class="avatar" id="peer-avatar">#</div>
+          <div>
+            <div class="chat-name" id="peer-title">Оберіть або введіть номер друга</div>
+            <div class="chat-preview" id="peer-subtitle">P2P прямий зв'язок</div>
+          </div>
+        </div>
+        <div class="chat-actions">
+          <button class="icon-btn" title="Аудіодзвінок P2P" onclick="startCall(false)">📞</button>
+          <button class="icon-btn" title="Відеодзвінок P2P" onclick="startCall(true)">📹</button>
+        </div>
+      </div>
+
+      <div class="messages" id="messages-box">
+        <div class="msg sys">🔒 Передай цей HTML-файл другу. Коли ви обоє в мережі зі своїми номерами — просто введіть номер друга зверху, щоб листуватися або увімкнути відеодзвінок.</div>
+      </div>
+
+      <div class="chat-input-bar">
+        <input type="text" id="msg-input" placeholder="Написати повідомлення..." onkeydown="if(event.key==='Enter') sendMessage()">
+        <button class="send-btn" onclick="sendMessage()">➤</button>
+      </div>
+    </div>
+
+    <!-- Екран відео / аудіо дзвінка -->
+    <div class="call-overlay" id="call-overlay">
+      <div class="call-top">
+        <div class="call-title" id="call-peer-name">Дзвінок...</div>
+        <div class="call-status" id="call-timer">Виклик P2P...</div>
+      </div>
+
+      <div class="video-grid">
+        <div class="video-box remote-box">
+          <video id="remote-video" autoplay playsinline></video>
+          <div class="video-label">Співрозмовник (P2P потік)</div>
+        </div>
+        <div class="video-box local-box">
+          <video id="local-video" autoplay muted playsinline></video>
+          <div class="video-label">Ви (Камера)</div>
+        </div>
+      </div>
+
+      <div class="call-controls">
+        <button class="ctrl-btn" id="btn-mic" title="Мікрофон" onclick="toggleMic()">🎤</button>
+        <button class="ctrl-btn" id="btn-cam" title="Камера" onclick="toggleCam()">📷</button>
+        <button class="ctrl-btn hangup" title="Завершити" onclick="endCall()">📵</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const PREFIX = "wa-p2p-ukr-";
+  let peer = null;
+  let myNumber = "";
+  let activeFriendNumber = "";
+  let connections = {}; // peerNumber -> DataConnection
+  let chatHistory = {}; // peerNumber -> [{type, text, time}]
+  let currentCall = null;
+  let incomingMediaCall = null;
+  let localStream = null;
+  let micEnabled = true;
+  let camEnabled = true;
+  let callTimerInt = null;
+  let callSec = 0;
+
+  function cleanNum(raw) {
+    return raw.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  }
+
+  function nowTime() {
+    const d = new Date();
+    return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+  }
+
+  function goOnline() {
+    const num = cleanNum(document.getElementById('my-number-input').value);
+    const errEl = document.getElementById('login-error');
+    if (!num) {
+      errEl.textContent = "Впиши хоча б одну цифру або літеру!";
+      return;
+    }
+    errEl.textContent = "Підключення до P2P мережі...";
+
+    peer = new Peer(PREFIX + num);
+
+    peer.on('open', () => {
+      myNumber = num;
+      document.getElementById('login-screen').style.display = 'none';
+      document.getElementById('app-container').classList.add('active');
+      document.getElementById('display-my-number').textContent = "Мій номер: " + myNumber;
+    });
+
+    peer.on('error', (err) => {
+      if (err.type === 'unavailable-id') {
+        errEl.textContent = "Цей номер зараз зайнятий! Впиши інший.";
+      } else if (err.type === 'peer-unavailable') {
+        addSystemMessage("⚠️ Абонент з таким номером зараз не в мережі.");
+      } else {
+        errEl.textContent = "Помилка мережі: " + err.type;
+      }
+    });
+
+    // Вхідне текстове з'єднання від друга
+    peer.on('connection', (conn) => {
+      const friendNum = conn.peer.replace(PREFIX, "");
+      setupDataConnection(conn, friendNum);
+      openChatWith(friendNum);
+    });
+
+    // Вхідний аудіо / відео дзвінок від друга
+    peer.on('call', (call) => {
+      incomingMediaCall = call;
+      const callerNum = call.peer.replace(PREFIX, "");
+      document.getElementById('incoming-from').textContent = "Дзвонить номер: " + callerNum;
+      document.getElementById('incoming-banner').classList.add('active');
+      openChatWith(callerNum);
+    });
+  }
+
+  function copyMyNumber() {
+    navigator.clipboard.writeText(myNumber);
+    alert("Ваш номер (" + myNumber + ") скопійовано! Надішліть його другу.");
+  }
+
+  function connectToFriend() {
+    const friendNum = cleanNum(document.getElementById('friend-number-input').value);
+    if (!friendNum) return;
+    if (friendNum === myNumber) {
+      alert("Це ваш власний номер! Введіть номер друга.");
+      return;
+    }
+    openChatWith(friendNum);
+
+    if (!connections[friendNum] || !connections[friendNum].open) {
+      const conn = peer.connect(PREFIX + friendNum);
+      setupDataConnection(conn, friendNum);
+    }
+  }
+
+  function setupDataConnection(conn, friendNum) {
+    connections[friendNum] = conn;
+    if (!chatHistory[friendNum]) chatHistory[friendNum] = [];
+
+    conn.on('open', () => {
+      updateChatList();
+      if (activeFriendNumber === friendNum) {
+        document.getElementById('peer-subtitle').textContent = "🟢 В мережі • P2P канал активний";
+      }
+    });
+
+    conn.on('data', (data) => {
+      if (data && data.text) {
+        if (!chatHistory[friendNum]) chatHistory[friendNum] = [];
+        chatHistory[friendNum].push({ type: 'in', text: data.text, time: nowTime() });
+        updateChatList();
+        if (activeFriendNumber === friendNum) {
+          renderMessages();
+        }
+      }
+    });
+
+    conn.on('close', () => {
+      if (activeFriendNumber === friendNum) {
+        document.getElementById('peer-subtitle').textContent = "🔴 Відключено від мережі";
+      }
+    });
+  }
+
+  function openChatWith(friendNum) {
+    activeFriendNumber = friendNum;
+    if (!chatHistory[friendNum]) chatHistory[friendNum] = [];
+    document.getElementById('peer-avatar').textContent = friendNum.slice(0, 2).toUpperCase();
+    document.getElementById('peer-title').textContent = "Номер: " + friendNum;
+    const isConnected = connections[friendNum] && connections[friendNum].open;
+    document.getElementById('peer-subtitle').textContent = isConnected
+      ? "🟢 В мережі • P2P канал активний"
+      : "Готовий до зв'язку • Натисніть 📞 або 📹";
+    updateChatList();
+    renderMessages();
+  }
+
+  function updateChatList() {
+    const list = document.getElementById('chat-list');
+    const keys = Object.keys(chatHistory);
+    if (keys.length === 0) return;
+
+    list.innerHTML = "";
+    keys.forEach(num => {
+      const msgs = chatHistory[num];
+      const lastText = msgs.length ? msgs[msgs.length - 1].text : "Натисніть, щоб відкрити чат";
+      const item = document.createElement('div');
+      item.className = 'chat-item' + (num === activeFriendNumber ? ' active' : '');
+      item.onclick = () => openChatWith(num);
+      item.innerHTML = `
+        <div class="avatar">${escapeHtml(num.slice(0, 2).toUpperCase())}</div>
+        <div class="chat-meta">
+          <div class="chat-name">Номер: ${escapeHtml(num)}</div>
+          <div class="chat-preview">${escapeHtml(lastText)}</div>
+        </div>
+      `;
+      list.appendChild(item);
+    });
+  }
+
+  function renderMessages() {
+    const box = document.getElementById('messages-box');
+    box.innerHTML = '<div class="msg sys">🔒 Прямий P2P-чат з номером ' + escapeHtml(activeFriendNumber) + '</div>';
+    (chatHistory[activeFriendNumber] || []).forEach(m => {
+      const div = document.createElement('div');
+      div.className = 'msg ' + m.type;
+      div.innerHTML = `${escapeHtml(m.text)}<div class="msg-time">${m.time}</div>`;
+      box.appendChild(div);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function addSystemMessage(text) {
+    const box = document.getElementById('messages-box');
+    const div = document.createElement('div');
+    div.className = 'msg sys';
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  }
+
+  function sendMessage() {
+    if (!activeFriendNumber) {
+      alert("Спочатку введіть номер друга зверху!");
+      return;
+    }
+    const input = document.getElementById('msg-input');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+
+    if (!connections[activeFriendNumber] || !connections[activeFriendNumber].open) {
+      const conn = peer.connect(PREFIX + activeFriendNumber);
+      setupDataConnection(conn, activeFriendNumber);
+      conn.on('open', () => {
+        conn.send({ text });
+      });
+    } else {
+      connections[activeFriendNumber].send({ text });
+    }
+
+    chatHistory[activeFriendNumber].push({ type: 'out', text, time: nowTime() });
+    updateChatList();
+    renderMessages();
+  }
+
+  // --- P2P Аудіо та Відеодзвінки ---
+  async function startCall(withVideo) {
+    if (!activeFriendNumber) {
+      alert("Введіть номер друга зверху, щоб подзвонити!");
+      return;
+    }
+    document.getElementById('call-overlay').classList.add('active');
+    document.getElementById('call-peer-name').textContent =
+      "Номер " + activeFriendNumber + (withVideo ? " • Відеодзвінок" : " • Аудіодзвінок");
+    document.getElementById('call-timer').textContent = "Виклик абонента...";
+
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: withVideo, audio: true });
+      document.getElementById('local-video').srcObject = localStream;
+
+      const call = peer.call(PREFIX + activeFriendNumber, localStream);
+      attachMediaCallEvents(call);
+    } catch (e) {
+      document.getElementById('call-timer').textContent = "⚠️ Дозвольте доступ до камери/мікрофона в браузері";
+    }
+  }
+
+  async function acceptIncomingCall() {
+    document.getElementById('incoming-banner').classList.remove('active');
+    if (!incomingMediaCall) return;
+
+    const callerNum = incomingMediaCall.peer.replace(PREFIX, "");
+    document.getElementById('call-overlay').classList.add('active');
+    document.getElementById('call-peer-name').textContent = "Розмова з номером " + callerNum;
+
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    } catch (e) {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true }).catch(() => null);
+    }
+
+    if (localStream) {
+      document.getElementById('local-video').srcObject = localStream;
+    }
+    incomingMediaCall.answer(localStream);
+    attachMediaCallEvents(incomingMediaCall);
+    incomingMediaCall = null;
+  }
+
+  function rejectIncomingCall() {
+    document.getElementById('incoming-banner').classList.remove('active');
+    if (incomingMediaCall) {
+      incomingMediaCall.close();
+      incomingMediaCall = null;
+    }
+  }
+
+  function attachMediaCallEvents(call) {
+    currentCall = call;
+    call.on('stream', (remoteStream) => {
+      document.getElementById('remote-video').srcObject = remoteStream;
+      startCallTimer();
+    });
+    call.on('close', () => {
+      endCall();
+    });
+    call.on('error', () => {
+      endCall();
+    });
+  }
+
+  function startCallTimer() {
+    callSec = 0;
+    clearInterval(callTimerInt);
+    callTimerInt = setInterval(() => {
+      callSec++;
+      const m = String(Math.floor(callSec / 60)).padStart(2, '0');
+      const s = String(callSec % 60).padStart(2, '0');
+      document.getElementById('call-timer').textContent = `P2P з'єднання • ${m}:${s}`;
+    }, 1000);
+  }
+
+  function toggleMic() {
+    if (!localStream) return;
+    micEnabled = !micEnabled;
+    localStream.getAudioTracks().forEach(t => t.enabled = micEnabled);
+    document.getElementById('btn-mic').classList.toggle('off', !micEnabled);
+  }
+
+  function toggleCam() {
+    if (!localStream) return;
+    camEnabled = !camEnabled;
+    localStream.getVideoTracks().forEach(t => t.enabled = camEnabled);
+    document.getElementById('btn-cam').classList.toggle('off', !camEnabled);
+  }
+
+  function endCall() {
+    clearInterval(callTimerInt);
+    if (currentCall) {
+      currentCall.close();
+      currentCall = null;
+    }
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+    }
+    document.getElementById('local-video').srcObject = null;
+    document.getElementById('remote-video').srcObject = null;
+    document.getElementById('call-overlay').classList.remove('active');
+  }
+</script>
+</body>
+</html>
